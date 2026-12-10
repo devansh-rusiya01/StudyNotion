@@ -8,10 +8,11 @@ permissions:
   checks: write
 jobs:
   apid:
-    runs-on: [self-hosted, haltdos-apid]
+    runs-on: self-hosted
     timeout-minutes: 45
     env:
-      APID_API: https://172.236.190.120/v1/stack/WPKQCWTP3B/apid/collection/tjul19axc31l0kzw/cicd/action
+      APID_API: https://demo.haltdos.com/v1/stack/WPKQCWTP3B/apid/collection/bsqcugogdq4gzkrl/cicd/action
+      APID_PIN: "sha256//5er0eowU83j1wcls+8aer+zm1yrdlRVUg8saAGXFwKY="
       APID_KEY: ${{ secrets.HALTDOS_APID_KEY }}
     steps:
       - id: report
@@ -26,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           body=$(jq -n --arg key "$APID_KEY" --arg pr "$PR_NUMBER" --arg title "$PR_TITLE" --arg author "$PR_AUTHOR" --arg sourceBranch "$SOURCE_BRANCH" --arg targetBranch "$TARGET_BRANCH" --arg commit "$HEAD_SHA" '{actionKey:$key,pullRequestId:$pr,title:$title,author:$author,sourceBranch:$sourceBranch,targetBranch:$targetBranch,commit:$commit}')
-          response=$(curl -sSk -X POST "$APID_API/verdict" -H "Content-Type: application/json" -d "$body")
+          response=$(curl -sS -k --pinnedpubkey "$APID_PIN" -X POST "$APID_API/verdict" -H "Content-Type: application/json" -d "$body")
           if [ "$(echo "$response" | jq -r '.valid')" != "true" ]; then
             echo "::error::APID gate rejected the pull request: $(echo "$response" | jq -r '.message')"
             exit 1
@@ -37,7 +38,7 @@ jobs:
           for attempt in $(seq 1 240); do
             if [ "$status" != "PENDING" ] && [ "$status" != "RUNNING" ]; then break; fi
             sleep 10
-            response=$(curl -sSk -X POST "$APID_API/verdict/$verdict" -H "Content-Type: application/json" -d "$key")
+            response=$(curl -sS -k --pinnedpubkey "$APID_PIN" -X POST "$APID_API/verdict/$verdict" -H "Content-Type: application/json" -d "$key")
             status=$(echo "$response" | jq -r '.data.status // "ERROR"')
           done
           reasons=$(echo "$response" | jq -r '[.data.reasons[]? | "- **" + .severity + "** " + .title + " — " + .detail] | join("\n")')
@@ -52,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           body=$(jq -n --arg key "$APID_KEY" --arg branch "$BRANCH" --arg commit "$COMMIT" '{actionKey:$key,branch:$branch,commit:$commit}')
-          response=$(curl -sSk -X POST "$APID_API/baseline" -H "Content-Type: application/json" -d "$body")
+          response=$(curl -sS -k --pinnedpubkey "$APID_PIN" -X POST "$APID_API/baseline" -H "Content-Type: application/json" -d "$body")
           if [ "$(echo "$response" | jq -r '.valid')" != "true" ]; then
             echo "::error::APID baseline refresh rejected: $(echo "$response" | jq -r '.message')"
             exit 1
